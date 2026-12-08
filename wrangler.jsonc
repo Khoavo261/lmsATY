@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // LMS ATY: API + trang web trong cùng một Worker. Một máy chủ chung cho mọi chi nhánh, trường.
+  "name": "lms-aty",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  // database_id điền khi tạo D1 thật (wrangler d1 create lms-aty). Chạy trên máy (npm run dev) không cần.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "lms-aty", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+  ],
+  "observability": { "enabled": true },
+  "vars": {
+    // "log": mã OTP ghi ra log máy chủ và trả kèm trong phản hồi (chỉ để chạy thử trên máy). Bản thật: "send".
+    "OTP_MODE": "log",
+    // Giới hạn lượt "nhập thu chi qua agent" mỗi người mỗi ngày.
+    "AGENT_DAILY_LIMIT": "50"
+  }
+}

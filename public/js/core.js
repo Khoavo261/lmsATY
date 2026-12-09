@@ -126,7 +126,7 @@ export function dialog(title, inner, { ok = 'Lưu', danger = false, wide = false
   const f = $('#dialogForm');
   d.style.maxWidth = wide ? 'min(900px, 96vw)' : '';
   f.innerHTML = `<h2>${esc(title)}</h2><div class="form">${inner}</div><div class="row end" style="margin-top:16px">
-    <button class="btn" value="cancel" formnovalidate>Huỷ</button>${ok ? `<button class="btn ${danger ? 'danger' : 'primary'}" value="ok">${esc(ok)}</button>` : ''}</div>`;
+    <button class="btn" value="cancel" formnovalidate>${ok ? 'Huỷ' : 'Đóng'}</button>${ok ? `<button class="btn ${danger ? 'danger' : 'primary'}" value="ok">${esc(ok)}</button>` : ''}</div>`;
   d.showModal();
   setTimeout(() => f.querySelector('input:not([type=hidden]),select,textarea')?.focus(), 30);
   return new Promise((resolve) => {

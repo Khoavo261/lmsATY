@@ -2,7 +2,7 @@
 import { studentAccess } from '../access';
 import { bad, csv, isDate, isMonth, vnDate, vnMonth, type Env } from '../lib';
 import { mealRoster } from '../meals';
-import { R, branchesFor, inScope, requireAny, schoolsFor, scopeSql } from '../perm';
+import { R, ROLE_LABEL, branchesFor, inScope, requireAny, schoolsFor, scopeSql } from '../perm';
 import type { Router } from '../router';
 import { timesheet } from './staff';
 
@@ -50,7 +50,33 @@ export function registerReports(r: Router) {
       `SELECT a.*, u.name AS user_name, s.name AS school_name FROM audit_log a LEFT JOIN users u ON u.id = a.user_id LEFT JOIN schools s ON s.id = a.school_id
        WHERE a.at BETWEEN ? AND ? ${filters.map((f) => 'AND ' + f).join(' ')} ORDER BY a.at DESC LIMIT 1000`,
     ).bind(...args).all<any>();
-    return { from, to, entries: rows.results.map((x) => ({ ...x, entity_label: ENTITY_LABEL[x.entity] ?? x.entity })), entities: ENTITY_LABEL };
+    // Tên của những mã (người, học viên, lớp, phòng…) xuất hiện trong nhật ký, để màn hình hiện tên thay cho mã.
+    const ids = new Set<string>();
+    const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+    const walk = (v: unknown) => {
+      if (typeof v === 'string') { if (UUID.test(v)) ids.add(v); }
+      else if (Array.isArray(v)) v.forEach(walk);
+      else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+    };
+    for (const x of rows.results) {
+      walk(x.entity_id);
+      for (const raw of [x.before, x.after]) if (raw) { try { walk(JSON.parse(raw)); } catch { /* bản ghi cũ không phải JSON */ } }
+    }
+    const names: Record<string, string> = {};
+    for (const b of me.org.branches) names[b.id] = b.name;
+    for (const s of me.org.schools) names[s.id] = s.name;
+    const list = [...ids].filter((id) => !names[id]);
+    for (let i = 0; i < list.length; i += 80) {
+      const part = list.slice(i, i + 80);
+      const marks = part.map(() => '?').join(',');
+      const found = await env.DB.batch<{ id: string; name: string }>(['users', 'students', 'classes', 'rooms'].map((t) => env.DB.prepare(`SELECT id, name FROM ${t} WHERE id IN (${marks})`).bind(...part)));
+      for (const res of found) for (const row of res.results) names[row.id] = row.name;
+    }
+    return {
+      from, to, entities: ENTITY_LABEL, roles: ROLE_LABEL, names,
+      // Đăng nhập được ghi trước khi có phiên nên không có người thao tác: lấy tên chính tài khoản đó.
+      entries: rows.results.map((x) => ({ ...x, entity_label: ENTITY_LABEL[x.entity] ?? x.entity, user_name: x.user_name ?? (x.entity === 'user' && x.entity_id ? names[x.entity_id] ?? null : null) })),
+    };
   });
 
   // ---------- Tổng quan CEO / CFO / GĐ chi nhánh ----------

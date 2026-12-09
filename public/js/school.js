@@ -321,20 +321,34 @@ export async function renderOrg(page, _p, { setTitle }) {
   const org = await api('/api/org');
   const isCeo = has('ceo');
   page.innerHTML = `${isCeo ? '<div class="row" style="margin-bottom:12px"><button class="btn primary" id="addBranch" type="button">+ Chi nhánh</button></div>' : ''}
-    ${org.branches.map((b) => `<div class="card"><div class="spread"><h2 style="margin:0">${esc(b.name)}</h2>${has('ceo', 'branch_director') ? `<button class="btn small" data-add-school="${esc(b.id)}" type="button">+ Trường</button>` : ''}</div>
+    ${org.branches.map((b) => `<div class="card"><div class="spread"><h2 style="margin:0">${esc(b.name)}</h2><div class="row">${isCeo ? `<button class="btn small" data-edit-branch="${esc(b.id)}" type="button">Đổi tên</button>` : ''}${has('ceo', 'branch_director') ? `<button class="btn small" data-add-school="${esc(b.id)}" type="button">+ Trường</button>` : ''}</div></div>
       ${org.schools.filter((s) => s.branch_id === b.id).map((s) => `<h3>${esc(s.name)} <button class="btn small" data-edit-school="${esc(s.id)}" type="button">Cấu hình</button> <button class="btn small" data-add-room="${esc(s.id)}" type="button">+ Phòng</button></h3>
         <p class="small muted" style="margin:0 0 6px">Báo nghỉ trước ${s.meal_notice_hours} giờ thì trừ: ${s.meal_deduct_meals.split(',').map((m) => MEAL[m]).join(', ')} · Chốt ở lại: ${esc(s.overnight_cutoff)} · IP văn phòng: ${esc(s.office_ips || 'chưa đặt')}</p>
-        <div class="row">${org.rooms.filter((r) => r.school_id === s.id).map((r) => `<span class="tag">${esc(r.name)}${r.capacity ? ' · ' + r.capacity + ' chỗ' : ''}</span>`).join('') || '<span class="muted small">Chưa có phòng</span>'}</div>`).join('') || '<p class="muted">Chưa có trường.</p>'}</div>`).join('') || '<div class="empty">Chưa có chi nhánh.</div>'}`;
+        <div class="row">${org.rooms.filter((r) => r.school_id === s.id).map((r) => `<button class="btn small" data-room="${esc(r.id)}" type="button" title="Sửa hoặc xoá phòng">${esc(r.name)}${r.capacity ? ' · ' + r.capacity + ' chỗ' : ''}</button>`).join('') || '<span class="muted small">Chưa có phòng</span>'}</div>`).join('') || '<p class="muted">Chưa có trường.</p>'}</div>`).join('') || '<div class="empty">Chưa có chi nhánh.</div>'}`;
   const reload = () => renderOrg(page, [], { setTitle });
   if ($('#addBranch')) $('#addBranch').onclick = async () => {
     const fd = await dialog('Thêm chi nhánh', field('Tên chi nhánh', '<input name="name" required>'));
     if (fd) try { await api('/api/branches', { method: 'POST', body: Object.fromEntries(fd) }); state.me = null; location.reload(); } catch (err) { fail(err); }
   };
   page.onclick = async (e) => {
-    const t = e.target.closest('[data-add-school],[data-add-room],[data-edit-school]');
+    const t = e.target.closest('[data-add-school],[data-add-room],[data-edit-school],[data-edit-branch],[data-room]');
     if (!t) return;
     try {
-      if (t.dataset.addSchool) {
+      if (t.dataset.editBranch) {
+        const b = org.branches.find((x) => x.id === t.dataset.editBranch);
+        const fd = await dialog('Đổi tên chi nhánh', field('Tên chi nhánh', `<input name="name" value="${esc(b.name)}" required>`));
+        if (fd) { await api('/api/branches/' + b.id, { method: 'PATCH', body: Object.fromEntries(fd) }); location.reload(); }
+      } else if (t.dataset.room) {
+        const r = org.rooms.find((x) => x.id === t.dataset.room);
+        const asked = dialog('Sửa phòng', field('Tên phòng', `<input name="name" value="${esc(r.name)}" required>`) + field('Sức chứa', `<input type="number" name="capacity" min="1" value="${r.capacity ?? ''}">`)
+          + '<div class="full"><button class="btn small danger" id="delRoom" type="button">Xoá phòng này</button></div>');
+        $('#delRoom').onclick = () => $('#dialog').close('delete');
+        const fd = await asked;
+        if (fd) { await api('/api/rooms/' + r.id, { method: 'PATCH', body: Object.fromEntries(fd) }); toast('Đã lưu phòng.'); reload(); }
+        else if ($('#dialog').returnValue === 'delete' && await confirmBox('Xoá phòng', `Xoá phòng ${r.name}? Phòng còn lịch học đang dùng thì không xoá được.`, 'Xoá phòng')) {
+          await api('/api/rooms/' + r.id, { method: 'DELETE' }); toast('Đã xoá phòng.'); reload();
+        }
+      } else if (t.dataset.addSchool) {
         const fd = await dialog('Thêm trường', field('Tên trường', '<input name="name" required>'));
         if (fd) { await api('/api/schools', { method: 'POST', body: { branchId: t.dataset.addSchool, name: fd.get('name') } }); location.reload(); }
       } else if (t.dataset.addRoom) {

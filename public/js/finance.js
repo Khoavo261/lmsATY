@@ -186,7 +186,83 @@ export async function renderReports(page, _p, { setTitle }) {
 }
 
 // ================= Nhật ký =================
-const ACTION = { create: 'Tạo', update: 'Sửa', delete: 'Xoá', approve: 'Duyệt', reject: 'Từ chối', cancel: 'Huỷ', lock: 'Khoá', unlock: 'Mở khoá', login: 'Đăng nhập', mark: 'Điểm danh', request: 'Gửi đơn', assign: 'Xếp', unassign: 'Bỏ xếp', generate: 'Lập', grant: 'Cấp quyền', revoke: 'Thu quyền', clock_in: 'Chấm vào', clock_out: 'Chấm ra' };
+const ACTION = {
+  create: 'Tạo', update: 'Sửa', delete: 'Xoá', approve: 'Duyệt', reject: 'Từ chối', cancel: 'Huỷ', lock: 'Khoá', unlock: 'Mở khoá', login: 'Đăng nhập', mark: 'Điểm danh', request: 'Gửi đơn', assign: 'Xếp ca', unassign: 'Bỏ xếp ca',
+  generate: 'Lập bảng lương', clock_in: 'Chấm vào', clock_out: 'Chấm ra', setup: 'Cài đặt lần đầu', change_password: 'Đổi mật khẩu', reset_password: 'Cấp lại mật khẩu', grant_role: 'Cấp vai trò', revoke_role: 'Thu vai trò',
+  request_edit: 'Xin sửa điểm danh', approve_edit: 'Duyệt sửa điểm danh', reject_edit: 'Từ chối sửa điểm danh', contact_parent: 'Liên hệ phụ huynh', checkin: 'Xác nhận có mặt', serve: 'Phát suất ăn', unserve: 'Bỏ phát suất ăn',
+  import: 'Nhập danh sách', link_guardian: 'Thêm phụ huynh', create_portal: 'Tạo tài khoản học viên', enroll: 'Thêm vào lớp', unenroll: 'Đưa ra khỏi lớp', end: 'Kết thúc lịch',
+};
+// Tên các mục trong chi tiết thao tác (khoá đã đổi về dạng chữ_thường).
+const FIELD = {
+  status: 'Trạng thái', new_status: 'Trạng thái mới', note: 'Ghi chú', reason: 'Lý do', name: 'Tên', email: 'Email', phone: 'Số điện thoại', role: 'Vai trò', roles: 'Vai trò', scope: 'Phạm vi', scope_type: 'Cấp', scope_id: 'Phạm vi',
+  date: 'Ngày', date_from: 'Từ ngày', date_to: 'Đến ngày', amount: 'Số tiền', kind: 'Loại', category: 'Danh mục', branch_id: 'Chi nhánh', school_id: 'Trường', student_id: 'Học viên', student_ids: 'Học viên', class_id: 'Lớp',
+  teacher_id: 'Giáo viên', room_id: 'Phòng', user_id: 'Người', parent: 'Phụ huynh', parent_id: 'Phụ huynh', advisor_id: 'Cố vấn', title: 'Tiêu đề', subject: 'Môn', max_score: 'Thang điểm', content: 'Nội dung đã học', homework: 'Dặn dò',
+  count: 'Số lượng', capacity: 'Sức chứa', meal_notice_hours: 'Báo nghỉ trước (giờ)', meal_deduct_meals: 'Bữa được trừ', overnight_cutoff: 'Giờ chốt ở lại', meal_cutoffs: 'Giờ chốt suất ăn', office_ips: 'IP văn phòng',
+  contract_start: 'Bắt đầu hợp đồng', contract_end: 'Hết hợp đồng', active: 'Đang dùng', residency: 'Hình thức', dob: 'Ngày sinh', gender: 'Giới tính', code: 'Mã', address: 'Địa chỉ', period: 'Kỳ', late: 'Đăng ký trễ', meals: 'Suất ăn', meal: 'Bữa',
+  method: 'Cách chấm', time: 'Giờ', wd: 'Thứ', weekday: 'Thứ', start: 'Bắt đầu', end: 'Kết thúc', start_time: 'Bắt đầu', end_time: 'Kết thúc', valid_from: 'Áp dụng từ', valid_to: 'Áp dụng đến', receipt: 'Có chứng từ', source: 'Nguồn',
+  message: 'Nội dung', students: 'Số học viên', users: 'Số người', dates: 'Ngày', days: 'Số ngày', scored: 'Số điểm đã nhập', created: 'Số đã tạo', relation: 'Quan hệ', decided_by: 'Người duyệt', decided_at: 'Lúc duyệt', requested_by: 'Người gửi',
+  created_by: 'Người tạo', updated_by: 'Người sửa', base: 'Lương cố định', hourly_rate: 'Lương mỗi giờ dạy', allowance: 'Phụ cấp', deduction: 'Khấu trừ', clock_kind: 'Chấm', breakfast: 'Bữa sáng', lunch: 'Bữa trưa', dinner: 'Bữa tối',
+  deducted: 'Được trừ suất', checked_in_at: 'Lúc có mặt', checked_in_by: 'Người xác nhận', decision_note: 'Ghi chú duyệt', guardian_name: 'Phụ huynh', guardian_phone: 'SĐT phụ huynh',
+};
+const HIDDEN = new Set(['id', 'created_at', 'updated_at', 'password_hash', 'must_change_password', 'receipt_key']);
+const ENUM = {
+  status: { ...ATT, pending: 'Chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối', cancelled: 'Đã huỷ', active: 'Đang hoạt động', inactive: 'Ngừng', draft: 'Nháp', left: 'Đã nghỉ học' },
+  kind: { in: 'Thu', out: 'Chi', leave: 'Nghỉ phép', missed_clock: 'Quên chấm công', fixed: 'Lương cố định', hourly: 'Theo giờ dạy', mixed: 'Cố định và giờ dạy' },
+  method: { qr: 'Mã QR', ip: 'IP văn phòng', manual: 'Nhập tay' }, source: { manual: 'Nhập tay', agent: 'Nhập bằng câu', teacher: 'Giáo viên', leave: 'Đơn nghỉ' },
+  residency: { day: 'Bán trú', boarding: 'Nội trú' }, scope_type: { all: 'Toàn hệ thống', branch: 'Chi nhánh', school: 'Trường' }, clock_kind: { in: 'Vào', out: 'Ra' }, gender: { male: 'Nam', female: 'Nữ', other: 'Khác' },
+  meal: { breakfast: 'Bữa sáng', lunch: 'Bữa trưa', dinner: 'Bữa tối' },
+};
+ENUM.new_status = ENUM.status;
+const YESNO = new Set(['active', 'late', 'receipt', 'deducted']);
+const MONEY = new Set(['amount', 'base', 'hourly_rate', 'allowance', 'deduction']);
+const DAY = ['', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ nhật'];
+const snake = (k) => k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
+const fieldLabel = (k) => FIELD[snake(k)] ?? (/^\d{4}-\d{2}-\d{2}$/.test(k) ? fmtDate(k) : snake(k).replace(/_/g, ' '));
+const parseJson = (s) => { if (!s) return null; try { return JSON.parse(s); } catch { return s; } };
+
+/** Đổi một giá trị trong nhật ký thành chữ người đọc được (chưa escape). */
+function auditValue(key, v, d) {
+  const k = snake(key);
+  if (v === null || v === undefined || v === '') return '';
+  if (typeof v === 'string' && /^[[{]/.test(v)) { const p = parseJson(v); if (typeof p === 'object') v = p; }
+  if (Array.isArray(v)) return v.map((x) => auditValue(key, x, d)).filter(Boolean).join(typeof v[0] === 'object' ? ' | ' : ', ');
+  if (typeof v === 'object') return Object.entries(v).filter(([k2]) => !HIDDEN.has(snake(k2))).map(([k2, x]) => [fieldLabel(k2), auditValue(k2, x, d)]).filter(([, x]) => x).map(([l, x]) => l + ': ' + x).join('; ');
+  if (typeof v === 'boolean') return v ? 'Có' : 'Không';
+  if (YESNO.has(k) && (v === 0 || v === 1)) return v ? 'Có' : 'Không';
+  if (MONEY.has(k) && typeof v === 'number') return money(v);
+  if ((k === 'wd' || k === 'weekday') && DAY[v]) return DAY[v];
+  if (k.endsWith('_at') && typeof v === 'number') return fmtDateTime(v);
+  if (typeof v !== 'string') return String(v);
+  if (d.names[v]) return d.names[v];
+  if (k === 'role') return d.roles[v] ?? v;
+  if (k === 'meal_deduct_meals') return v.split(',').map((m) => ENUM.meal[m] ?? m).join(', ');
+  if (ENUM[k]?.[v]) return ENUM[k][v];
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return fmtDate(v);
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-/.test(v)) return '(đã xoá)';
+  return v;
+}
+
+/** Bảng "Mục, Trước, Sau". Khi có cả trước và sau thì chỉ hiện mục thay đổi. */
+function auditDetail(x, d) {
+  const b = parseJson(x.before), a = parseJson(x.after);
+  const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : v == null ? null : { value: v });
+  const bo = obj(b), ao = obj(a);
+  const keys = [...new Set([...Object.keys(bo ?? {}), ...Object.keys(ao ?? {})])].filter((k) => !HIDDEN.has(snake(k)));
+  let rows = keys.map((k) => ({ label: k === 'value' ? 'Giá trị' : fieldLabel(k), before: bo ? auditValue(k, bo[k], d) : '', after: ao ? auditValue(k, ao[k], d) : '' }));
+  rows = bo && ao ? rows.filter((r) => r.before !== r.after) : rows.filter((r) => r.before || r.after);
+  if (!rows.length) return `<p class="muted">${bo && ao ? 'Không có mục nào thay đổi.' : 'Không có chi tiết.'}</p>`;
+  const cell = (t) => `<td style="white-space:pre-wrap">${t ? esc(t) : '<span class="muted">—</span>'}</td>`;
+  return `<div class="table-wrap"><table><thead><tr><th>Mục</th>${bo ? '<th>Trước</th>' : ''}${ao ? `<th>${bo ? 'Sau' : 'Nội dung'}</th>` : ''}</tr></thead><tbody>
+    ${rows.map((r) => `<tr><td class="muted">${esc(r.label)}</td>${bo ? cell(r.before) : ''}${ao ? cell(r.after) : ''}</tr>`).join('')}</tbody></table></div>`;
+}
+
+/** Thao tác này nhắm tới ai / cái gì: tên tài khoản, học viên, lớp, phòng… */
+function auditTarget(x, d) {
+  if (x.entity === 'month') return 'tháng ' + x.entity_id;
+  const b = parseJson(x.before), a = parseJson(x.after);
+  for (const id of [x.entity_id, a?.studentId, b?.student_id, a?.classId, b?.class_id, b?.user_id]) if (id && d.names[id]) return d.names[id];
+  return a?.name ?? b?.name ?? a?.title ?? b?.title ?? '';
+}
 
 export async function renderAudit(page, _p, { setTitle }) {
   setTitle('Nhật ký thao tác');
@@ -194,17 +270,21 @@ export async function renderAudit(page, _p, { setTitle }) {
   const month = q.get('month') ?? thisMonth();
   const entity = q.get('entity') ?? '';
   const d = await api(`/api/audit?month=${month}${entity ? '&entity=' + entity : ''}`);
+  const what = (x) => { const t = auditTarget(x, d); return esc(x.entity_label) + (t ? `<div class="muted small">${esc(t)}</div>` : ''); };
   page.innerHTML = `<div class="spread"><form class="row" id="f"><input type="month" name="month" value="${esc(month)}"><select name="entity"><option value="">Mọi loại</option>${Object.entries(d.entities).map(([k, v]) => `<option value="${esc(k)}"${k === entity ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></form><span class="muted small">${d.entries.length} dòng (tối đa 1000)</span></div>
     <div class="card">${d.entries.length ? `<div class="table-wrap"><table><thead><tr><th>Lúc</th><th>Người</th><th>Thao tác</th><th>Đối tượng</th><th>Nơi</th><th></th></tr></thead><tbody>
-    ${d.entries.map((x, i) => `<tr><td class="small">${fmtDateTime(x.at)}</td><td>${esc(x.user_name ?? '—')}</td><td>${esc(ACTION[x.action] ?? x.action)}</td><td>${esc(x.entity_label)}</td><td class="small">${esc(x.school_name ?? (x.branch_id ? branchName(x.branch_id) : ''))}</td>
-      <td>${x.before || x.after ? `<button class="btn small" data-i="${i}" type="button">Chi tiết</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Không có thao tác nào.</div>'}</div>`;
+    ${d.entries.map((x, i) => `<tr><td class="small">${fmtDateTime(x.at)}</td><td>${esc(x.user_name ?? '—')}</td><td>${esc(ACTION[x.action] ?? x.action)}</td><td>${what(x)}</td><td class="small">${esc(x.school_name ?? (x.branch_id ? branchName(x.branch_id) : ''))}</td>
+      <td><button class="btn small" data-i="${i}" type="button">Chi tiết</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Không có thao tác nào.</div>'}</div>`;
   $('#f').onchange = () => { const f = new FormData($('#f')); location.hash = `#/audit?month=${f.get('month')}&entity=${f.get('entity')}`; };
   page.onclick = (e) => {
     const b = e.target.closest('[data-i]');
     if (!b) return;
     const x = d.entries[Number(b.dataset.i)];
-    const pretty = (s) => { try { return esc(JSON.stringify(JSON.parse(s), null, 2)); } catch { return esc(s); } };
-    dialog('Chi tiết thao tác', `<div class="full small">${x.ip ? `IP: ${esc(x.ip)}<br>` : ''}${x.before ? `<b>Trước</b><pre style="white-space:pre-wrap">${pretty(x.before)}</pre>` : ''}${x.after ? `<b>Sau</b><pre style="white-space:pre-wrap">${pretty(x.after)}</pre>` : ''}</div>`, { ok: null, wide: true });
+    const target = auditTarget(x, d);
+    const place = x.school_name ?? (x.branch_id ? branchName(x.branch_id) : '');
+    const line = (l, v) => (v ? `<div><span class="muted">${l}:</span> ${esc(v)}</div>` : '');
+    dialog('Chi tiết thao tác', `<div class="full">
+      <div style="display:grid;gap:4px;margin-bottom:14px">${line('Thao tác', `${ACTION[x.action] ?? x.action} · ${x.entity_label}`)}${line('Đối tượng', target)}${line('Người thực hiện', x.user_name)}${line('Lúc', fmtDateTime(x.at))}${line('Nơi', place)}</div>
+      ${x.before || x.after ? auditDetail(x, d) : ''}</div>`, { ok: null, wide: true });
   };
 }
-

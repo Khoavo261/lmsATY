@@ -1,7 +1,7 @@
 // Tổ chức (chi nhánh → trường → phòng học) và tài khoản (cấp trên tạo cho cấp dưới).
 import { auditStmt } from '../audit';
 import {
-  bad, forbidden, hashPassword, isDate, newId, notFound, now, oneOf, randomToken, str, type Env,
+  bad, forbidden, hashPassword, isDate, newId, notFound, now, oneOf, randomToken, str, vnDate, type Env,
 } from '../lib';
 import {
   CAN_GRANT, R, ROLE_LABEL, ROLE_SCOPE, ROLES, branchesFor, canGrant, hasRole, inScope, requireAny, requireSchool, schoolsFor,
@@ -38,6 +38,18 @@ export function registerOrg(r: Router) {
       auditStmt(env, me, 'create', 'branch', id, { after: { name }, branchId: id }),
     ]);
     return { id };
+  });
+
+  r.patch('/api/branches/:id', async ({ env, me, params, body }) => {
+    requireAny(me, ['ceo'], 'Chỉ CEO đổi tên chi nhánh.');
+    const before = await env.DB.prepare('SELECT name FROM branches WHERE id = ?').bind(params.id).first<{ name: string }>();
+    if (!before) throw notFound('Không có chi nhánh này.');
+    const name = str(body.name, 'tên chi nhánh', { max: 120 });
+    await env.DB.batch([
+      env.DB.prepare('UPDATE branches SET name = ? WHERE id = ?').bind(name, params.id),
+      auditStmt(env, me, 'update', 'branch', params.id!, { before, after: { name }, branchId: params.id }),
+    ]);
+    return { ok: true };
   });
 
   r.post('/api/schools', async ({ env, me, body }) => {
@@ -85,12 +97,52 @@ export function registerOrg(r: Router) {
     requireSchool(me, R.schoolAdmin, schoolId, 'Chỉ quản lý trường tạo phòng học.');
     const id = newId();
     const name = str(body.name, 'tên phòng', { max: 80 });
-    const capacity = body.capacity ? Number(body.capacity) : null;
+    const capacity = roomCapacity(body.capacity);
     await env.DB.batch([
       env.DB.prepare('INSERT INTO rooms (id, school_id, name, capacity) VALUES (?,?,?,?)').bind(id, schoolId, name, capacity),
       auditStmt(env, me, 'create', 'room', id, { after: { name, capacity }, schoolId }),
     ]);
     return { id };
+  });
+
+  const roomOf = async (env: Env, me: Me, id: string) => {
+    const room = await env.DB.prepare('SELECT * FROM rooms WHERE id = ?').bind(id).first<{ id: string; school_id: string; name: string; capacity: number | null }>();
+    if (!room) throw notFound('Không có phòng này.');
+    requireSchool(me, R.schoolAdmin, room.school_id, 'Chỉ quản lý trường sửa phòng học.');
+    return room;
+  };
+  const roomCapacity = (v: unknown) => {
+    if (v === undefined || v === null || v === '') return null;
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 1 || n > 10000) throw bad('Sức chứa không hợp lệ.');
+    return n;
+  };
+
+  r.patch('/api/rooms/:id', async ({ env, me, params, body }) => {
+    const room = await roomOf(env, me, params.id!);
+    const name = str(body.name, 'tên phòng', { max: 80 });
+    const capacity = roomCapacity(body.capacity);
+    await env.DB.batch([
+      env.DB.prepare('UPDATE rooms SET name = ?, capacity = ? WHERE id = ?').bind(name, capacity, room.id),
+      auditStmt(env, me, 'update', 'room', room.id, { before: { name: room.name, capacity: room.capacity }, after: { name, capacity }, schoolId: room.school_id }),
+    ]);
+    return { ok: true };
+  });
+
+  // Xoá phòng: không xoá khi còn lịch học đang dùng phòng; lịch đã kết thúc thì bỏ trống phòng.
+  r.delete('/api/rooms/:id', async ({ env, me, params }) => {
+    const room = await roomOf(env, me, params.id!);
+    const used = await env.DB.prepare(
+      'SELECT c.name FROM schedules s JOIN classes c ON c.id = s.class_id WHERE s.room_id = ? AND (s.valid_to IS NULL OR s.valid_to >= ?) LIMIT 1',
+    ).bind(room.id, vnDate()).first<{ name: string }>();
+    if (used) throw bad(`Phòng đang có lịch học của ${used.name}. Kết thúc hoặc đổi phòng cho lịch đó trước.`);
+    await env.DB.batch([
+      env.DB.prepare('UPDATE schedules SET room_id = NULL WHERE room_id = ?').bind(room.id),
+      env.DB.prepare('UPDATE lessons SET room_id = NULL WHERE room_id = ? AND date >= ?').bind(room.id, vnDate()),
+      env.DB.prepare('DELETE FROM rooms WHERE id = ?').bind(room.id),
+      auditStmt(env, me, 'delete', 'room', room.id, { before: { name: room.name, capacity: room.capacity }, schoolId: room.school_id }),
+    ]);
+    return { ok: true };
   });
 
   // ---------- Tài khoản ----------

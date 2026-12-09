@@ -45,7 +45,7 @@ function timesheetTable(days) {
 
 async function requestDialog(done) {
   const fd = await dialog('Gửi đơn', `
-    ${field('Loại đơn', '<select name="kind"><option value="leave">Nghỉ phép</option><option value="missed_clock">Quên chấm công</option></select>')}
+    ${field('Loại đơn', `<select name="kind">${has(...R.staff.filter((r) => r !== 'talent_teacher')) ? '<option value="leave">Nghỉ phép</option>' : ''}<option value="missed_clock">Quên chấm công</option></select>`)}
     ${field('Ngày', `<input type="date" name="date" value="${today()}" required>`)}
     ${field('Đến ngày (nghỉ phép)', '<input type="date" name="dateTo">')}
     ${field('Quên chấm (vào / ra)', '<select name="clockKind"><option value="in">Vào</option><option value="out">Ra</option></select>')}

@@ -1,38 +1,46 @@
 // Khung app: đăng nhập, menu theo vai trò, định tuyến theo #/đường-dẫn.
-import { $, ApiError, R, api, esc, fail, field, fmtDateTime, has, money, state, toast } from './core.js';
+import { $, ApiError, R, WEEKDAY, api, esc, fail, field, fmtDate, fmtDateTime, has, icon, initials, money, state, toast, today } from './core.js';
 import * as family from './family.js';
 import * as finance from './finance.js';
 import * as ops from './ops.js';
 import * as school from './school.js';
 import * as staff from './staff.js';
+import * as teaching from './teaching.js';
 
 const NAV = [
   { group: null, items: [
-    { path: 'home', label: 'Hôm nay', show: () => true },
-    { path: 'children', label: 'Con của tôi', show: () => has('parent') },
-    { path: 'timetable', label: 'Lịch học của tôi', show: () => has('student') },
+    { path: 'home', icon: 'home', label: 'Hôm nay', show: () => true },
+    { path: 'children', icon: 'family', label: 'Con của tôi', show: () => has('parent') },
+    { path: 'timetable', icon: 'calendar', label: 'Lịch học của tôi', show: () => has('student') },
   ] },
   { group: 'Trường học', items: [
-    { path: 'attendance', label: 'Điểm danh', show: () => has(...R.teaching, 'principal', 'vice_principal') },
-    { path: 'classes', label: 'Lớp và lịch học', show: () => has(...R.orgView, ...R.teaching) },
-    { path: 'students', label: 'Học viên', show: () => has(...R.orgView, 'boarding', 'kitchen', 'advisor', ...R.teaching) },
-    { path: 'advisor', label: 'Học viên được phân', show: () => has('advisor') },
-    { path: 'boarding', label: 'Nội trú', show: () => has(...R.boarding, 'kitchen') },
-    { path: 'kitchen', label: 'Bếp và suất ăn', show: () => has(...R.kitchenView) },
-    { path: 'approvals', label: 'Chờ duyệt', show: () => has(...R.staffApprove), count: 'pending' },
+    { path: 'attendance', icon: 'check', label: 'Điểm danh', show: () => has(...R.teaching, 'principal', 'vice_principal') },
+    { path: 'classes', icon: 'book', label: 'Lớp và lịch học', show: () => has(...R.orgView, ...R.teachingFull) },
+    { path: 'students', icon: 'students', label: 'Học viên', show: () => has(...R.orgView, 'boarding', 'kitchen', 'advisor', ...R.teachingFull) },
+    { path: 'advisor', icon: 'advisor', label: 'Học viên được phân', show: () => has('advisor') },
+    { path: 'boarding', icon: 'moon', label: 'Nội trú', show: () => has(...R.boarding, 'kitchen', 'ceo', 'branch_director', 'vice_director') },
+    { path: 'kitchen', icon: 'kitchen', label: 'Bếp và suất ăn', show: () => has(...R.kitchenView) },
+    { path: 'approvals', icon: 'inbox', label: 'Chờ duyệt', show: () => has(...R.staffApprove), count: 'pending' },
+  ] },
+  { group: 'Giảng dạy', items: [
+    { path: 'teaching', icon: 'calendar', label: 'Lịch dạy, báo bài', show: () => has(...R.teachingFull) },
+    { path: 'grades', icon: 'edit', label: 'Chấm điểm', show: () => has(...R.teachingFull, 'principal', 'vice_principal') },
+    { path: 'remarks', icon: 'advisor', label: 'Nhận xét học sinh', show: () => has(...R.teachingFull) },
+    { path: 'announce', icon: 'bell', label: 'Thông báo phụ huynh', show: () => has(...R.teachingFull, 'principal', 'vice_principal') },
+    { path: 'leave', icon: 'inbox', label: 'Đăng ký nghỉ', show: () => has(...R.teachingFull) },
   ] },
   { group: 'Nhân sự', items: [
-    { path: 'clock', label: 'Chấm công', show: () => has(...R.staff) },
-    { path: 'hr', label: 'Nhân sự và lương', show: () => has(...R.payrollView, ...R.shifts) },
+    { path: 'clock', icon: 'clock', label: 'Chấm công', show: () => has(...R.staff) },
+    { path: 'hr', icon: 'briefcase', label: 'Nhân sự và lương', show: () => has(...R.payrollView, ...R.shifts) },
   ] },
   { group: 'Tài chính và báo cáo', items: [
-    { path: 'ledger', label: 'Sổ thu chi', show: () => has(...R.ledgerView) },
-    { path: 'reports', label: 'Báo cáo', show: () => has(...R.reports, ...R.teaching) },
-    { path: 'audit', label: 'Nhật ký thao tác', show: () => has(...R.audit) },
+    { path: 'ledger', icon: 'wallet', label: 'Sổ thu chi', show: () => has(...R.ledgerView) },
+    { path: 'reports', icon: 'chart', label: 'Báo cáo', show: () => has(...R.reports, ...R.teachingFull) },
+    { path: 'audit', icon: 'list', label: 'Nhật ký thao tác', show: () => has(...R.audit) },
   ] },
   { group: 'Quản trị', items: [
-    { path: 'org', label: 'Chi nhánh, trường, phòng', show: () => has(...R.schoolAdmin) },
-    { path: 'accounts', label: 'Tài khoản', show: () => has(...R.grant) },
+    { path: 'org', icon: 'building', label: 'Chi nhánh, trường, phòng', show: () => has(...R.schoolAdmin) },
+    { path: 'accounts', icon: 'idcard', label: 'Tài khoản', show: () => has(...R.grant) },
   ] },
 ];
 
@@ -52,6 +60,11 @@ const PAGES = {
   boarding: ops.renderBoarding,
   kitchen: ops.renderKitchen,
   advisor: ops.renderAdvisor,
+  teaching: teaching.renderTeaching,
+  grades: teaching.renderGrades,
+  remarks: teaching.renderRemarks,
+  announce: teaching.renderAnnounce,
+  leave: teaching.renderLeave,
   clock: staff.renderClock,
   'clock-qr': staff.renderClockQr,
   hr: staff.renderHr,
@@ -64,16 +77,19 @@ const PAGES = {
 
 export function setTitle(t) { $('#title').textContent = t; document.title = t + ' · LMS ATY'; }
 
+
 function renderNav() {
-  const cur = location.hash.slice(2).split('?')[0].split('/')[0];
+  let cur = location.hash.slice(2).split('?')[0].split('/')[0];
+  // Trang hồ sơ học viên thuộc mục "Học viên" (nhân viên) hoặc "Con của tôi" (phụ huynh).
+  if (cur === 'student') cur = NAV.some((g) => g.items.some((i) => i.path === 'students' && i.show())) ? 'students' : 'children';
   $('#nav').innerHTML = NAV.map((g) => {
     const items = g.items.filter((i) => i.show());
     if (!items.length) return '';
     return (g.group ? `<div class="group">${esc(g.group)}</div>` : '') + items.map((i) =>
-      `<a href="#/${i.path}" class="${cur === i.path ? 'on' : ''}">${esc(i.label)}${i.count === 'pending' && state.pending ? `<span class="count">${state.pending}</span>` : ''}</a>`).join('');
+      `<a href="#/${i.path}" class="nav-item${cur === i.path ? ' on' : ''}"${cur === i.path ? ' aria-current="page"' : ''}>${icon(i.icon)}<span class="nav-text">${esc(i.label)}</span>${i.count === 'pending' && state.pending ? `<span class="count">${state.pending}</span>` : ''}</a>`).join('');
   }).join('');
   const roles = [...new Set(state.me.roles.map((g) => g.label))].join(', ');
-  $('#meBox').innerHTML = `<b>${esc(state.me.name)}</b><span class="roles">${esc(roles)}</span><div class="row"><a class="btn small" href="#/me">Tài khoản</a><button class="btn small" id="logout" type="button">Đăng xuất</button></div>`;
+  $('#meBox').innerHTML = `<span class="avatar">${esc(initials(state.me.name))}</span><a class="me-text" href="#/me" title="Tài khoản của tôi"><b>${esc(state.me.name)}</b><span class="roles">${esc(roles)}</span></a><button class="icon-btn" id="logout" type="button" title="Đăng xuất" aria-label="Đăng xuất">${icon('logout')}</button>`;
   $('#logout').onclick = async () => { await api('/api/logout', { method: 'POST' }).catch(() => {}); state.me = null; location.hash = '#/login'; };
   const unread = $('#unread');
   unread.hidden = !state.me.unread;
@@ -124,55 +140,75 @@ async function route() {
 }
 
 // ---------- Đăng nhập / cài đặt lần đầu ----------
+const BRAND = '<div class="auth-brand"><img src="/icon.svg" alt="" width="30" height="30"><span>LMS ATY</span></div>';
+const pwField = (label, attrs) => field(label, `<span class="pw-wrap"><input name="password" type="password" required ${attrs}><button class="pw-toggle" type="button" data-pw>Hiện</button></span>`);
+
+/** Khung màn đăng nhập: bên trái giới thiệu, bên phải là thẻ có form. Trả về hàm hiện lỗi. */
+function authShell({ title, lead, form, submit, foot, onSubmit }) {
+  $('#page').innerHTML = `<div class="auth">
+    <div class="auth-side">${BRAND}
+      <div class="auth-side-body"><p class="auth-kicker">Quản lý trường học ATY</p><h2>Lớp học, nhân sự và sổ sách, gọn trong một chỗ.</h2>
+        <ul class="auth-points"><li><b>Điểm danh</b> từng buổi, báo ngay khi học viên vắng liên tiếp.</li><li><b>Suất ăn và nội trú</b> tự tính theo lịch học và đơn nghỉ.</li><li><b>Chấm công, lương, thu chi</b> theo từng chi nhánh, từng trường.</li></ul></div>
+      <p class="auth-side-foot">Mỗi vai trò chỉ thấy đúng phần việc của mình.</p></div>
+    <div class="auth-main"><div class="auth-card">${BRAND}<h1>${esc(title)}</h1><p class="auth-lead">${lead}</p>
+      <form id="f">${form}<div class="err" id="err" role="alert"></div><button class="btn primary">${esc(submit)}</button></form>
+      ${foot ? `<p class="auth-foot">${esc(foot)}</p>` : ''}</div></div></div>`;
+  const f = $('#f');
+  const pw = f.querySelector('[data-pw]');
+  if (pw) pw.onclick = () => { const i = pw.previousElementSibling; const show = i.type === 'password'; i.type = show ? 'text' : 'password'; pw.textContent = show ? 'Ẩn' : 'Hiện'; };
+  f.querySelector('input')?.focus();
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = f.querySelector('.btn.primary');
+    btn.disabled = true;
+    $('#err').textContent = '';
+    try { await onSubmit(Object.fromEntries(new FormData(f))); } catch (err) { $('#err').textContent = err.message; } finally { btn.disabled = false; }
+  };
+}
+
 function renderAuth(kind) {
   $('#app').classList.add('signed-out');
   $('#side').hidden = true;
   $('#top').hidden = true;
-  const page = $('#page');
+  document.title = 'LMS ATY';
   if (kind === 'setup') {
-    page.innerHTML = `<div class="auth"><h1>Cài đặt LMS ATY</h1><p class="muted">Lần đầu chạy: tạo tài khoản CEO. CEO tạo tài khoản cho các cấp dưới.</p>
-      <form id="f">${field('Họ tên', '<input name="name" required autocomplete="name">')}${field('Email', '<input name="email" type="email" required autocomplete="email">')}
-      ${field('Mật khẩu (ít nhất 8 ký tự)', '<input name="password" type="password" minlength="8" required autocomplete="new-password">')}
-      <div class="err" id="err"></div><button class="btn primary">Tạo tài khoản CEO</button></form></div>`;
-    $('#f').onsubmit = async (e) => {
-      e.preventDefault();
-      const fd = Object.fromEntries(new FormData(e.target));
-      try { await api('/api/setup', { method: 'POST', body: fd }); state.me = null; location.hash = '#/home'; } catch (err) { $('#err').textContent = err.message; }
-    };
-    return;
+    return authShell({
+      title: 'Cài đặt LMS ATY', lead: 'Lần đầu chạy: tạo tài khoản CEO. CEO tạo tài khoản cho các cấp dưới.', submit: 'Tạo tài khoản CEO',
+      form: field('Họ tên', '<input name="name" required autocomplete="name">') + field('Email', '<input name="email" type="email" required autocomplete="email">') + pwField('Mật khẩu (ít nhất 8 ký tự)', 'minlength="8" autocomplete="new-password"'),
+      onSubmit: async (fd) => { await api('/api/setup', { method: 'POST', body: fd }); state.me = null; location.hash = '#/home'; },
+    });
   }
-  page.innerHTML = `<div class="auth"><h1>LMS ATY</h1><p class="muted">Đăng nhập bằng tài khoản được cấp.</p>
-    <form id="f">${field('Email', '<input name="email" type="email" required autocomplete="username">')}${field('Mật khẩu', '<input name="password" type="password" required autocomplete="current-password">')}
-    <div class="err" id="err"></div><button class="btn primary">Đăng nhập</button></form></div>`;
-  $('#f').onsubmit = async (e) => {
-    e.preventDefault();
-    const fd = Object.fromEntries(new FormData(e.target));
-    try {
+  authShell({
+    title: 'Đăng nhập', lead: 'Dùng email và mật khẩu được cấp.', submit: 'Đăng nhập', foot: 'Chưa có tài khoản? Nhờ quản trị của trường cấp cho bạn.',
+    form: field('Email', '<input name="email" type="email" required autocomplete="username">') + pwField('Mật khẩu', 'autocomplete="current-password"'),
+    onSubmit: async (fd) => {
       const res = await api('/api/login', { method: 'POST', body: fd });
       if (res.otp) return renderOtp(res);
       state.me = null; location.hash = '#/home';
-    } catch (err) { $('#err').textContent = err.message; }
-  };
+    },
+  });
 }
 function renderOtp(res) {
-  $('#page').innerHTML = `<div class="auth"><h1>Nhập mã OTP</h1><p class="muted">Tài khoản quản trị cần thêm mã 6 số.${res.devCode ? ` <br><span class="tag warn">Chạy thử: mã là ${esc(res.devCode)}</span>` : ''}</p>
-    <form id="f">${field('Mã OTP', '<input name="code" inputmode="numeric" maxlength="6" required autocomplete="one-time-code">')}<div class="err" id="err"></div><button class="btn primary">Xác nhận</button></form></div>`;
-  $('#f').onsubmit = async (e) => {
-    e.preventDefault();
-    try { await api('/api/login/otp', { method: 'POST', body: { challenge: res.challenge, code: new FormData(e.target).get('code') } }); state.me = null; location.hash = '#/home'; }
-    catch (err) { $('#err').textContent = err.message; }
-  };
+  authShell({
+    title: 'Nhập mã OTP', lead: `Tài khoản quản trị cần thêm mã 6 số.${res.devCode ? ` <br><span class="tag warn">Chạy thử: mã là ${esc(res.devCode)}</span>` : ''}`, submit: 'Xác nhận',
+    form: field('Mã OTP', '<input class="code-input" name="code" inputmode="numeric" maxlength="6" required autocomplete="one-time-code">'),
+    onSubmit: async (fd) => { await api('/api/login/otp', { method: 'POST', body: { challenge: res.challenge, code: fd.code } }); state.me = null; location.hash = '#/home'; },
+  });
 }
 
 // ---------- Hôm nay: thẻ theo vai trò ----------
 async function renderHome(page) {
   setTitle('Hôm nay');
-  const cards = [];
+  const d = today();
+  const hour = new Date(Date.now() + 7 * 3600_000).getUTCHours();
+  const hello = hour < 11 ? 'Chào buổi sáng' : hour < 18 ? 'Chào buổi chiều' : 'Chào buổi tối';
+  const cards = [`<div class="page-head"><p class="eyebrow">${WEEKDAY[new Date(d + 'T00:00:00Z').getUTCDay() || 7]}, ${fmtDate(d)}</p><h2>${hello}, ${esc(state.me.name.trim().split(/\s+/).pop())}</h2></div>`];
   if (state.me.mustChangePassword) cards.push('<div class="notice">Bạn đang dùng mật khẩu tạm. <a href="#/me">Đổi mật khẩu</a>.</div>');
   const tiles = [];
   if (has(...R.teaching)) {
     const l = await api('/api/lessons?mine=1');
     tiles.push(`<a class="stat" href="#/attendance"><small>Buổi dạy hôm nay</small><b>${l.lessons.length}</b><span class="muted small">${l.lessons.filter((x) => x.marked < x.size).length} buổi chưa điểm danh xong</span></a>`);
+    if (has(...R.teachingFull)) tiles.push('<a class="stat" href="#/teaching"><small>Lịch dạy</small><b>Tuần này</b><span class="muted small">xem lịch, cập nhật báo bài</span></a>', '<a class="stat" href="#/grades"><small>Chấm điểm</small><b>Nhập điểm</b><span class="muted small">theo lớp, theo bài</span></a>');
   }
   if (state.pending) tiles.push(`<a class="stat" href="#/approvals"><small>Chờ bạn duyệt</small><b>${state.pending}</b></a>`);
   if (has('kitchen')) tiles.push('<a class="stat" href="#/kitchen"><small>Bếp</small><b>Suất ăn hôm nay</b></a>');
@@ -195,7 +231,7 @@ async function renderHome(page) {
   if (has('parent')) cards.push(await family.childrenCards());
   if (has('student') && state.me.student) cards.push(`<div class="card"><h2>Lịch học tuần này</h2>${await family.timetableHtml(state.me.student.id)}</div>`);
   const n = await api('/api/notifications');
-  cards.push(`<div class="card"><h2>Thông báo mới</h2>${notifList(n.notifications.slice(0, 8))}<a href="#/notifications">Xem tất cả</a></div>`);
+  cards.push(`<div class="card"><h2>Thông báo mới</h2>${notifList(n.notifications.slice(0, 8))}${n.notifications.length ? '<div class="row" style="margin-top:12px"><a class="btn small" href="#/notifications">Xem tất cả</a></div>' : ''}</div>`);
   page.innerHTML = cards.join('');
 }
 
@@ -230,6 +266,10 @@ async function renderMe(page) {
 }
 
 // ---------- Khởi động ----------
+$('#menuBtn').innerHTML = icon('menu');
+$('#bell').insertAdjacentHTML('afterbegin', icon('bell'));
+$('#themeBtn').innerHTML = icon('moon', 'moon') + icon('sun', 'sun');
+$('#themeBtn').onclick = () => localStorage.setItem('lms.theme', document.documentElement.classList.toggle('dark') ? 'dark' : 'light');
 $('#menuBtn').onclick = () => document.body.classList.toggle('nav-open');
 $('#scrim').onclick = () => document.body.classList.remove('nav-open');
 addEventListener('hashchange', route);

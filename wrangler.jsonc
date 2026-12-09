@@ -17,6 +17,8 @@
     { "binding": "DB", "database_name": "lms-aty", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
   ],
   "observability": { "enabled": true },
+  // Cổng chạy trên máy cố định ở 8790 để không đụng dự án khác dùng cổng mặc định 8787.
+  "dev": { "port": 8790, "ip": "127.0.0.1" },
   "vars": {
     // "log": mã OTP ghi ra log máy chủ và trả kèm trong phản hồi (chỉ để chạy thử trên máy). Bản thật: "send".
     "OTP_MODE": "log",

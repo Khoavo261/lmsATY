@@ -8,8 +8,8 @@ import { timesheet } from './staff';
 
 const ENTITY_LABEL: Record<string, string> = {
   ledger: 'Thu chi', attendance: 'Điểm danh', timeclock: 'Chấm công', meal: 'Suất ăn', user: 'Tài khoản', student: 'Học viên',
-  leave: 'Đơn nghỉ', overnight: 'Ở lại qua đêm', payroll: 'Lương', salary_config: 'Cấu hình lương', month: 'Khoá sổ', class: 'Lớp',
-  schedule: 'Lịch học', school: 'Trường', branch: 'Chi nhánh', room: 'Phòng', menu: 'Thực đơn', shift: 'Ca làm', staff_request: 'Đơn nhân sự', comment: 'Nhận xét',
+  leave: 'Đơn nghỉ', overnight: 'Ở lại T7, CN', dinner: 'Đăng ký ăn tối', payroll: 'Lương', salary_config: 'Cấu hình lương', month: 'Khoá sổ', class: 'Lớp',
+  schedule: 'Lịch học', school: 'Trường', branch: 'Chi nhánh', room: 'Phòng', menu: 'Thực đơn', shift: 'Ca làm', staff_request: 'Đơn nhân sự', comment: 'Nhận xét', assessment: 'Chấm điểm', lesson_report: 'Báo bài', announcement: 'Thông báo phụ huynh',
 };
 
 function monthRange(url: URL) {
@@ -98,11 +98,11 @@ export function registerReports(r: Router) {
 
   // ---------- Chuyên cần lớp / học viên ----------
   r.get('/api/reports/attendance', async ({ env, me, url }) => {
-    requireAny(me, [...R.reports, 'teacher', 'contract_teacher'], 'Vai trò của bạn không xem báo cáo chuyên cần.');
+    requireAny(me, [...R.reports, 'homeroom_teacher', 'teacher', 'contract_teacher', 'talent_teacher'], 'Vai trò của bạn không xem báo cáo chuyên cần.');
     const { from, to } = monthRange(url);
     const schoolId = url.searchParams.get('schoolId');
     const classId = url.searchParams.get('classId');
-    const scope = schoolsFor(me, [...R.orgView, 'teacher', 'contract_teacher']);
+    const scope = schoolsFor(me, [...R.orgView, 'homeroom_teacher', 'teacher', 'contract_teacher', 'talent_teacher']);
     const [where, args] = scopeSql('c.school_id', scope);
     const rows = await env.DB.prepare(
       `SELECT c.id AS class_id, c.name AS class_name, c.school_id, s.id AS student_id, s.code, s.name AS student_name, a.status, COUNT(*) AS n
@@ -157,7 +157,7 @@ export function registerReports(r: Router) {
       env.DB.prepare('SELECT a.status, COUNT(*) AS n FROM attendance a JOIN lessons l ON l.id = a.lesson_id WHERE a.student_id = ? AND l.date LIKE ? GROUP BY a.status').bind(student.id, month + '-%'),
       env.DB.prepare('SELECT meal, COUNT(*) AS n FROM meal_served WHERE student_id = ? AND date LIKE ? GROUP BY meal').bind(student.id, month + '-%'),
       env.DB.prepare('SELECT COUNT(*) AS n FROM meal_cancels WHERE student_id = ? AND date LIKE ?').bind(student.id, month + '-%'),
-      env.DB.prepare("SELECT c.period, c.body, u.name AS author, c.created_at FROM comments c JOIN users u ON u.id = c.author_id WHERE c.student_id = ? AND (c.period = ? OR c.period LIKE ?) ORDER BY c.created_at DESC").bind(student.id, month, month.slice(0, 4) + '-W%'),
+      env.DB.prepare("SELECT c.period, c.title, c.body, u.name AS author, c.created_at FROM comments c JOIN users u ON u.id = c.author_id WHERE c.student_id = ? AND (c.period = ? OR c.period LIKE ?) ORDER BY c.created_at DESC").bind(student.id, month, month.slice(0, 4) + '-W%'),
     ]);
     const a = Object.fromEntries((att!.results as any[]).map((x) => [x.status, x.n]));
     const total = (a.present ?? 0) + (a.late ?? 0) + (a.excused ?? 0) + (a.absent ?? 0);

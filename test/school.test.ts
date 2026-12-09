@@ -110,3 +110,81 @@ describe('điểm danh', () => {
   });
 });
 
+
+describe('nội trú và bán trú', () => {
+  const nextWeekday = (wd: number) => { let d = addDays(vnToday(), 1); while (isoWeekday(d) !== wd) d = addDays(d, 1); return d; };
+
+  it('bán trú: đăng ký ăn tối có suất ngay, huỷ thì mất; không đăng ký ở lại được', async () => {
+    const w = await schoolWithClass();
+    const day = addDays(vnToday(), 5);
+    const kitchen = await user(w.ceo, [{ role: 'kitchen', scopeType: 'school', scopeId: w.schoolA }]);
+    const dinnerCount = async () => (await api(`/api/meals?schoolId=${w.schoolA}&date=${day}`, { cookie: kitchen.cookie })).data.meals.find((m: any) => m.meal === 'dinner').count;
+
+    const stay = await api(`/api/students/${w.studentId}/overnight`, { body: { date: nextWeekday(6) }, cookie: w.principal.cookie });
+    expect(stay.status).toBe(400);
+
+    const r = await api(`/api/students/${w.studentId}/dinner`, { body: { date: day }, cookie: w.principal.cookie });
+    expect(r.status).toBe(200);
+    expect(await dinnerCount()).toBe(1);
+    expect((await api(`/api/students/${w.studentId}/dinner`, { body: { date: day }, cookie: w.principal.cookie })).status).toBe(400);
+
+    expect((await api('/api/dinner/' + r.data.id, { method: 'DELETE', cookie: w.principal.cookie })).status).toBe(200);
+    expect(await dinnerCount()).toBe(0);
+  });
+
+  it('nội trú: chỉ đăng ký ở lại Thứ Bảy, Chủ nhật; không đăng ký ăn tối', async () => {
+    const w = await schoolWithClass();
+    expect((await api('/api/students/' + w.studentId, { method: 'PATCH', body: { residency: 'boarding' }, cookie: w.principal.cookie })).status).toBe(200);
+
+    for (const wd of [1, 3, 5]) {
+      const r = await api(`/api/students/${w.studentId}/overnight`, { body: { date: nextWeekday(wd) }, cookie: w.principal.cookie });
+      expect(r.status).toBe(400);
+    }
+    for (const wd of [6, 7]) {
+      const r = await api(`/api/students/${w.studentId}/overnight`, { body: { date: nextWeekday(wd) }, cookie: w.principal.cookie });
+      expect(r.status).toBe(200);
+    }
+    const dinner = await api(`/api/students/${w.studentId}/dinner`, { body: { date: addDays(vnToday(), 5) }, cookie: w.principal.cookie });
+    expect(dinner.status).toBe(400);
+  });
+
+  it('sửa đơn nghỉ, đăng ký ăn tối và đăng ký ở lại', async () => {
+    const w = await schoolWithClass();
+    const kitchen = await user(w.ceo, [{ role: 'kitchen', scopeType: 'school', scopeId: w.schoolA }]);
+    const count = async (date: string, meal: string) => (await api(`/api/meals?schoolId=${w.schoolA}&date=${date}`, { cookie: kitchen.cookie })).data.meals.find((m: any) => m.meal === meal).count;
+    const d1 = addDays(vnToday(), 5), d2 = addDays(vnToday(), 6);
+    await lessonOn(w, d1, '08:00', '09:00');
+    await lessonOn(w, d2, '08:00', '09:00');
+
+    // Đơn nghỉ: đổi ngày thì suất và "vắng có phép" đi theo ngày mới.
+    const leave = await api(`/api/students/${w.studentId}/leaves`, { body: { dateFrom: d1, reason: 'Về quê' }, cookie: w.principal.cookie });
+    expect(await count(d1, 'lunch')).toBe(0);
+    const moved = await api('/api/leaves/' + leave.data.id, { method: 'PATCH', body: { dateFrom: d2, dateTo: d2, reason: 'Đi khám' }, cookie: w.principal.cookie });
+    expect(moved.status).toBe(200);
+    expect(await count(d1, 'lunch')).toBe(1);
+    expect(await count(d2, 'lunch')).toBe(0);
+    const list = await api(`/api/students/${w.studentId}/leaves`, { cookie: w.principal.cookie });
+    expect(list.data.leaves).toHaveLength(1);
+    expect(list.data.leaves[0]).toMatchObject({ date_from: d2, reason: 'Đi khám' });
+    expect((await api('/api/leaves/' + leave.data.id, { method: 'PATCH', body: { dateFrom: addDays(vnToday(), -1), reason: 'x' }, cookie: w.principal.cookie })).status).toBe(400);
+
+    // Ăn tối: đổi ngày, kể cả sang ngày từng huỷ.
+    const a = await api(`/api/students/${w.studentId}/dinner`, { body: { date: d1 }, cookie: w.principal.cookie });
+    const b = await api(`/api/students/${w.studentId}/dinner`, { body: { date: d2 }, cookie: w.principal.cookie });
+    expect((await api('/api/dinner/' + a.data.id, { method: 'PATCH', body: { date: d2 }, cookie: w.principal.cookie })).status).toBe(400);
+    await api('/api/dinner/' + b.data.id, { method: 'DELETE', cookie: w.principal.cookie });
+    expect((await api('/api/dinner/' + a.data.id, { method: 'PATCH', body: { date: d2, note: 'ăn chay' }, cookie: w.principal.cookie })).status).toBe(200);
+    expect(await count(d1, 'dinner')).toBe(0);
+    expect(await count(d2, 'dinner')).toBe(1);
+
+    // Ở lại: chỉ đổi được sang Thứ Bảy, Chủ nhật.
+    await api('/api/students/' + w.studentId, { method: 'PATCH', body: { residency: 'boarding' }, cookie: w.principal.cookie });
+    const stay = await api(`/api/students/${w.studentId}/overnight`, { body: { date: nextWeekday(6) }, cookie: w.principal.cookie });
+    expect(stay.status).toBe(200);
+    expect((await api('/api/overnight/' + stay.data.id, { method: 'PATCH', body: { date: nextWeekday(3) }, cookie: w.principal.cookie })).status).toBe(400);
+    const sun = addDays(nextWeekday(6), 1);
+    expect((await api('/api/overnight/' + stay.data.id, { method: 'PATCH', body: { date: sun, note: 'đón muộn' }, cookie: w.principal.cookie })).status).toBe(200);
+    const nights = await api(`/api/students/${w.studentId}/overnight`, { cookie: w.principal.cookie });
+    expect(nights.data.requests[0]).toMatchObject({ date: sun, note: 'đón muộn', status: 'approved' });
+  });
+});

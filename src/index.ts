@@ -10,12 +10,14 @@ import { registerOrg } from './routes/org';
 import { registerReports } from './routes/reports';
 import { registerSchool } from './routes/school';
 import { registerStaff } from './routes/staff';
+import { registerTeaching } from './routes/teaching';
 
 const router = new Router();
 registerAuth(router);
 registerOrg(router);
 registerSchool(router);
 registerAttendance(router);
+registerTeaching(router);
 registerFamily(router);
 registerMeals(router);
 registerStaff(router);

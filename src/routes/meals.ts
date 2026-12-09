@@ -81,7 +81,7 @@ export function registerMeals(r: Router) {
     if (!isDate(from) || !isDate(to)) throw bad('Ngày không hợp lệ.');
     // Phụ huynh / học viên xem thực đơn trường của con.
     const family = await env.DB.prepare('SELECT 1 FROM students s LEFT JOIN guardians g ON g.student_id = s.id WHERE s.school_id = ? AND (g.parent_id = ? OR s.user_id = ?) LIMIT 1').bind(schoolId, me.id, me.id).first();
-    if (!family && !inScope(schoolsFor(me, [...R.kitchenView, 'teacher', 'contract_teacher', 'advisor']), schoolId)) throw forbidden();
+    if (!family && !inScope(schoolsFor(me, [...R.kitchenView, 'homeroom_teacher', 'teacher', 'contract_teacher', 'talent_teacher', 'advisor']), schoolId)) throw forbidden();
     const rows = await env.DB.prepare('SELECT date, meal, items FROM menus WHERE school_id = ? AND date BETWEEN ? AND ? ORDER BY date').bind(schoolId, from, to).all();
     return { from, to, menus: rows.results };
   });

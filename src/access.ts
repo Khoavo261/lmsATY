@@ -2,7 +2,7 @@
 import { forbidden, notFound, type Env } from './lib';
 import { R, hasRole, inScope, schoolsFor, type Me } from './perm';
 
-export interface StudentRow { id: string; school_id: string; code: string; name: string; dob: string | null; gender: string | null; user_id: string | null; advisor_id: string | null; status: string; note: string | null }
+export interface StudentRow { id: string; school_id: string; code: string; name: string; dob: string | null; gender: string | null; user_id: string | null; advisor_id: string | null; status: string; note: string | null; residency: 'day' | 'boarding' }
 
 /** Các lớp người này dạy (chủ nhiệm hoặc dạy một buổi trong lịch). */
 export async function taughtClassIds(env: Env, me: Me) {

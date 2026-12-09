@@ -100,16 +100,18 @@ export async function renderApprovals(page, _p, { setTitle }) {
 export async function renderBoarding(page, _p, { setTitle }) {
   setTitle('Nội trú');
   const date = hashQuery().get('date') ?? today();
-  const { requests } = await api('/api/overnight?date=' + date);
+  const [{ requests }, coming] = await Promise.all([api('/api/overnight?date=' + date), api('/api/overnight?from=' + today())]);
+  const upcoming = coming.requests.filter((r) => r.status === 'approved');
   const canDecide = has(...R.boarding);
   const pending = requests.filter((r) => r.status === 'pending');
   const approved = requests.filter((r) => r.status === 'approved');
   const rejected = requests.filter((r) => r.status === 'rejected');
   page.innerHTML = `<div class="spread"><div class="row"><input type="date" id="d" value="${esc(date)}"><b>Đêm ${fmtDay(date)}</b></div><div class="row"><span class="tag ok">${approved.length} ở lại</span><span class="tag ok">${approved.filter((r) => r.checked_in_at).length} đã vào nội trú</span></div></div>
-    <div class="card"><h2>Chờ xác nhận (${pending.length})</h2>${pending.length ? `<table><tbody>${pending.map((r) => `<tr><td><a href="#/student/${esc(r.student_id)}">${esc(r.student_name)}</a> <span class="muted small">${esc(r.class_name ?? '')}</span>${r.late ? ' <span class="tag warn">sau giờ chốt</span>' : ''}</td><td class="small">${esc(r.note ?? '')}<br><span class="muted">${esc(r.requester)} · ${fmtDateTime(r.requested_at)}</span></td>
-      <td>${canDecide ? `<div class="row"><button class="btn small primary" data-ok="${esc(r.id)}" type="button">Nhận</button><button class="btn small danger" data-no="${esc(r.id)}" type="button">Từ chối</button></div>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">Không có.</div>'}</div>
+    ${pending.length ? `<div class="card"><h2>Chờ xác nhận (${pending.length})</h2>${`<table><tbody>${pending.map((r) => `<tr><td><a href="#/student/${esc(r.student_id)}">${esc(r.student_name)}</a> <span class="muted small">${esc(r.class_name ?? '')}</span>${r.late ? ' <span class="tag warn">sau giờ chốt</span>' : ''}</td><td class="small">${esc(r.note ?? '')}<br><span class="muted">${esc(r.requester)} · ${fmtDateTime(r.requested_at)}</span></td>
+      <td>${canDecide ? `<div class="row"><button class="btn small primary" data-ok="${esc(r.id)}" type="button">Nhận</button><button class="btn small danger" data-no="${esc(r.id)}" type="button">Từ chối</button></div>` : ''}</td></tr>`).join('')}</tbody></table>`}</div>` : ''}
     <div class="card"><h2>Danh sách ở lại và điểm danh buổi tối (${approved.length})</h2>${approved.length ? `<table><tbody>${approved.map((r) => `<tr><td><a href="#/student/${esc(r.student_id)}">${esc(r.student_name)}</a> <span class="muted small">${esc(r.class_name ?? '')}</span></td>
       <td>${r.checked_in_at ? `<span class="tag ok">Đã vào ${fmtTime(r.checked_in_at)}</span>` : canDecide && date === today() ? `<button class="btn small primary" data-in="${esc(r.id)}" type="button">Đã vào nội trú</button>` : '<span class="tag">Chưa vào</span>'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">Không có học viên ở lại.</div>'}</div>
+    <div class="card"><h2>Đăng ký ở lại T7, CN sắp tới (${upcoming.length})</h2>${upcoming.length ? `<table><thead><tr><th>Ngày</th><th>Học viên</th><th>Trường</th><th>Ghi chú</th><th>Người đăng ký</th></tr></thead><tbody>${upcoming.map((r) => `<tr><td><a href="#/boarding?date=${esc(r.date)}">${fmtDay(r.date)}</a></td><td><a href="#/student/${esc(r.student_id)}">${esc(r.student_name)}</a> <span class="muted small">${esc(r.code)}${r.class_name ? ' · ' + esc(r.class_name) : ''}</span>${r.late ? ' <span class="tag warn">sau giờ chốt</span>' : ''}</td><td>${esc(schoolName(r.school_id))}</td><td class="small">${esc(r.note ?? '')}</td><td class="small">${esc(r.requester)}<br><span class="muted">${fmtDateTime(r.requested_at)}</span></td></tr>`).join('')}</tbody></table>` : '<div class="empty">Chưa có học viên nào đăng ký ở lại.</div>'}</div>
     ${rejected.length ? `<div class="card"><h2>Đã từ chối</h2>${rejected.map((r) => `<div>${esc(r.student_name)}: <span class="muted">${esc(r.decision_note ?? '')}</span></div>`).join('')}</div>` : ''}`;
   $('#d').onchange = (e) => { location.hash = '#/boarding?date=' + e.target.value; };
   page.onclick = async (e) => {

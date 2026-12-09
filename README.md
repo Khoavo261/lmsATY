@@ -8,7 +8,7 @@ Một Cloudflare Worker phục vụ cả API (`/api/*`) và trang web (`public/`
 ```bash
 npm install
 npm run db:migrate:local
-npx wrangler dev --port 8788      # mở http://127.0.0.1:8788
+npm run dev                       # mở http://127.0.0.1:8790 (cổng đặt trong wrangler.jsonc)
 ```
 
 Lần đầu mở trang sẽ hiện **Cài đặt LMS ATY**: tạo tài khoản CEO. Từ đó CEO tạo chi nhánh, trường, và tài khoản cấp dưới
@@ -24,10 +24,11 @@ Lần đầu mở trang sẽ hiện **Cài đặt LMS ATY**: tạo tài khoản 
 | Phần | Nội dung |
 |---|---|
 | Đăng nhập | Mật khẩu PBKDF2, phiên cookie HttpOnly, khoá sau 10 lần sai / 15 phút, OTP cho CEO và CFO, mật khẩu tạm bắt đổi |
-| Vai trò | 15 vai trò, mỗi vai trò gắn phạm vi: toàn hệ thống / chi nhánh / trường. Ai cấp được vai trò gì: `CAN_GRANT` trong `src/perm.ts`. Giáo viên hợp đồng tự mất quyền khi hết hạn hợp đồng |
+| Vai trò | 17 vai trò, mỗi vai trò gắn phạm vi: toàn hệ thống / chi nhánh / trường. Ai cấp được vai trò gì: `CAN_GRANT` trong `src/perm.ts`. Giáo viên thỉnh giảng tự mất quyền khi hết hạn hợp đồng |
 | Trường học | Chi nhánh, trường, phòng; học viên (thêm, nhập danh sách), phụ huynh, tài khoản học viên; lớp, lịch học lặp theo tuần, báo trùng phòng / giáo viên / lớp |
 | Điểm danh | Giáo viên điểm danh từng buổi; khoá sau 24 giờ, muốn sửa phải xin Hiệu trưởng / Phó HT duyệt; vắng không phép 2 buổi liền thì báo cố vấn và phụ huynh; giờ dạy (xuất Excel) |
-| Đơn nghỉ, nội trú | Phụ huynh xin nghỉ cho con: tự ghi "vắng có phép" và trừ suất ăn nếu báo đủ sớm (luật của từng trường); đăng ký ở lại qua đêm, nội trú xác nhận, điểm danh buổi tối |
+| Giáo viên | Bốn loại: chủ nhiệm, cơ hữu, thỉnh giảng, năng khiếu. Giáo viên năng khiếu chỉ điểm danh buổi mình dạy. Ba loại còn lại: điểm danh, xem lịch dạy, cập nhật báo bài từng buổi, chấm điểm theo bài, nhận xét học sinh, gửi thông báo tới phụ huynh của lớp, đăng ký nghỉ. Phụ huynh xem điểm và báo bài ở trang của con và được báo từng việc |
+| Đơn nghỉ, nội trú | Phụ huynh xin nghỉ cho con: tự ghi "vắng có phép" và trừ suất ăn nếu báo đủ sớm (luật của từng trường); học viên nội trú đăng ký ở lại Thứ Bảy, Chủ nhật (chỉ chọn được hai ngày này), đăng ký là được nhận ngay không cần duyệt, quản lý nội trú điểm danh buổi tối, ban giám đốc xem danh sách ở trang Nội trú; học viên bán trú đăng ký ăn tối, có suất ngay nếu gửi trước giờ chốt bữa tối |
 | Bếp | Số suất từng bữa (trưa: học viên có lịch học; tối và sáng hôm sau: học viên ở lại), chốt số, đánh dấu đã phát, thực đơn tuần |
 | Nhân sự | Ca làm, xếp ca; chấm công bằng mã QR đổi mỗi phút ở cơ sở hoặc IP văn phòng; đơn nghỉ phép / quên chấm; bảng công tháng |
 | Lương | Nhân sự cấu hình và lập bảng lương từ công và giờ dạy; CFO duyệt; nhân viên xem phiếu lương của mình |
@@ -48,7 +49,7 @@ mỗi ngày (`AGENT_DAILY_LIMIT`).
 ## Cấu trúc
 
 ```
-migrations/0001_init.sql   bảng dữ liệu
+migrations/*.sql           bảng dữ liệu (thêm file mới thì chạy lại npm run db:migrate:local)
 src/index.ts               vào Worker: CSRF (header X-LMS), đăng nhập, định tuyến
 src/perm.ts                vai trò, phạm vi, ai cấp được gì
 src/auth.ts                cài đặt lần đầu, đăng nhập, OTP, tài khoản của tôi

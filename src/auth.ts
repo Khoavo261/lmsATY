@@ -127,7 +127,7 @@ export function registerAuth(r: Router) {
   r.get('/api/me', async ({ env, me }) => {
     const user = await env.DB.prepare('SELECT phone, must_change_password, contract_end FROM users WHERE id = ?').bind(me.id).first<{ phone: string | null; must_change_password: number; contract_end: string | null }>();
     const unread = await env.DB.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read_at IS NULL').bind(me.id).first<{ n: number }>();
-    const children = await env.DB.prepare('SELECT s.id, s.name, s.code, s.school_id FROM guardians g JOIN students s ON s.id = g.student_id WHERE g.parent_id = ? ORDER BY s.name').bind(me.id).all();
+    const children = await env.DB.prepare('SELECT s.id, s.name, s.code, s.school_id, s.residency FROM guardians g JOIN students s ON s.id = g.student_id WHERE g.parent_id = ? ORDER BY s.name').bind(me.id).all();
     const self = await env.DB.prepare('SELECT id, name, code, school_id FROM students WHERE user_id = ?').bind(me.id).first();
     return {
       id: me.id, name: me.name, email: me.email, phone: user?.phone ?? null, mustChangePassword: !!user?.must_change_password,

@@ -216,15 +216,17 @@ export function registerAttendance(r: Router) {
   });
   r.post('/api/students/:id/comments', async ({ env, me, params, body }) => {
     const { student, access } = await studentAccess(env, me, params.id!);
-    if (!['manage', 'teach', 'advise'].some((a) => access.has(a as any))) throw forbidden('Chỉ giáo viên, cố vấn, quản lý trường viết nhận xét.');
-    const period = str(body.period, 'kỳ', { max: 20 });
-    if (!/^\d{4}-(W\d{2}|\d{2})$/.test(period)) throw bad('Kỳ phải dạng 2026-W50 (tuần) hoặc 2026-12 (tháng).');
+    // Giáo viên năng khiếu chỉ điểm danh, không viết nhận xét.
+    const teach = access.has('teach') && inScope(schoolsFor(me, R.teachingFull), student.school_id);
+    if (!teach && !access.has('manage') && !access.has('advise')) throw forbidden('Chỉ giáo viên (trừ năng khiếu), cố vấn, quản lý trường viết nhận xét.');
+    const period = vnMonth(); // nhận xét tính vào tháng viết, người viết không phải nhập kỳ
+    const title = str(body.title, 'tiêu đề', { max: 120 });
     const text = str(body.body, 'nhận xét', { max: 4000 });
     const id = newId();
     await env.DB.batch([
-      env.DB.prepare('INSERT INTO comments (id, student_id, author_id, period, body, created_at) VALUES (?,?,?,?,?,?)').bind(id, student.id, me.id, period, text, now()),
-      ...notifyStmts(env, await parentsOf(env, student.id), `Có nhận xét mới về ${student.name} (${period}).`, `#/student/${student.id}`),
-      auditStmt(env, me, 'create', 'comment', id, { after: { period }, schoolId: student.school_id }),
+      env.DB.prepare('INSERT INTO comments (id, student_id, author_id, period, title, body, created_at) VALUES (?,?,?,?,?,?,?)').bind(id, student.id, me.id, period, title, text, now()),
+      ...notifyStmts(env, await parentsOf(env, student.id), `Có nhận xét mới về ${student.name}: ${title}.`, `#/student/${student.id}`),
+      auditStmt(env, me, 'create', 'comment', id, { after: { period, title }, schoolId: student.school_id }),
     ]);
     return { id };
   });

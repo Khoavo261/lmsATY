@@ -77,10 +77,11 @@ export function registerSchool(r: Router) {
       advisorId: body.advisorId || null,
       note: str(body.note, 'ghi chú', { max: 1000, optional: true }) || null,
       enrolledAt: body.enrolledAt && isDate(body.enrolledAt) ? body.enrolledAt : vnDate(),
+      residency: body.residency ? oneOf(body.residency, ['day', 'boarding'] as const, 'hình thức') : 'day',
     };
     const stmts = [
-      env.DB.prepare('INSERT INTO students (id, school_id, code, name, dob, gender, advisor_id, enrolled_at, note, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
-        .bind(id, schoolId, code, rec.name, rec.dob, rec.gender, rec.advisorId, rec.enrolledAt, rec.note, now()),
+      env.DB.prepare('INSERT INTO students (id, school_id, code, name, dob, gender, advisor_id, enrolled_at, note, residency, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+        .bind(id, schoolId, code, rec.name, rec.dob, rec.gender, rec.advisorId, rec.enrolledAt, rec.note, rec.residency, now()),
       auditStmt(env, me, 'create', 'student', id, { after: { code, ...rec }, schoolId }),
     ];
     if (body.classId) {
@@ -161,6 +162,7 @@ export function registerSchool(r: Router) {
     if (body.gender !== undefined) next.gender = body.gender ? oneOf(body.gender, ['male', 'female', 'other'] as const, 'giới tính') : null;
     if (body.note !== undefined) next.note = str(body.note, 'ghi chú', { max: 1000, optional: true }) || null;
     if (body.status !== undefined) next.status = oneOf(body.status, ['active', 'paused', 'left'] as const, 'trạng thái');
+    if (body.residency !== undefined) next.residency = oneOf(body.residency, ['day', 'boarding'] as const, 'hình thức');
     if (body.advisorId !== undefined) {
       if (body.advisorId) {
         const adv = await env.DB.prepare("SELECT 1 FROM user_roles WHERE user_id = ? AND role = 'advisor' AND scope_id = ?").bind(body.advisorId, student.school_id).first();
@@ -169,7 +171,7 @@ export function registerSchool(r: Router) {
       next.advisor_id = body.advisorId || null;
     }
     await env.DB.batch([
-      env.DB.prepare('UPDATE students SET name=?, dob=?, gender=?, note=?, status=?, advisor_id=? WHERE id=?').bind(next.name, next.dob, next.gender, next.note, next.status, next.advisor_id, student.id),
+      env.DB.prepare('UPDATE students SET name=?, dob=?, gender=?, note=?, status=?, advisor_id=?, residency=? WHERE id=?').bind(next.name, next.dob, next.gender, next.note, next.status, next.advisor_id, next.residency, student.id),
       auditStmt(env, me, 'update', 'student', student.id, { before: student, after: next, schoolId: student.school_id }),
     ]);
     return { ok: true };
@@ -331,7 +333,7 @@ export function registerSchool(r: Router) {
       s.valid_from >= today
         ? env.DB.prepare('DELETE FROM schedules WHERE id = ? AND NOT EXISTS (SELECT 1 FROM lessons WHERE schedule_id = ?)').bind(s.id, s.id)
         : env.DB.prepare('UPDATE schedules SET valid_to = ? WHERE id = ?').bind(addDays(today, -1), s.id),
-      env.DB.prepare('DELETE FROM lessons WHERE schedule_id = ? AND date >= ? AND NOT EXISTS (SELECT 1 FROM attendance a WHERE a.lesson_id = lessons.id)').bind(s.id, today),
+      env.DB.prepare('DELETE FROM lessons WHERE schedule_id = ? AND date >= ? AND NOT EXISTS (SELECT 1 FROM attendance a WHERE a.lesson_id = lessons.id) AND NOT EXISTS (SELECT 1 FROM lesson_reports lr WHERE lr.lesson_id = lessons.id)').bind(s.id, today),
       auditStmt(env, me, 'end', 'schedule', s.id, { before: s, schoolId: cls.school_id }),
     ]);
     return { ok: true };
@@ -378,7 +380,7 @@ export function registerSchool(r: Router) {
 }
 
 async function assertTeacher(env: Env, userId: string, schoolId: string) {
-  const row = await env.DB.prepare("SELECT 1 FROM user_roles WHERE user_id = ? AND role IN ('teacher','contract_teacher') AND scope_id = ?").bind(userId, schoolId).first();
+  const row = await env.DB.prepare("SELECT 1 FROM user_roles WHERE user_id = ? AND role IN ('homeroom_teacher','teacher','contract_teacher','talent_teacher') AND scope_id = ?").bind(userId, schoolId).first();
   if (!row) throw bad('Người này không phải giáo viên của trường.');
 }
 

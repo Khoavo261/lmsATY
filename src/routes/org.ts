@@ -138,7 +138,7 @@ export function registerOrg(r: Router) {
     });
     const contractStart = body.contractStart ? (isDate(body.contractStart) ? body.contractStart : (() => { throw bad('Ngày bắt đầu hợp đồng không hợp lệ.'); })()) : null;
     const contractEnd = body.contractEnd ? (isDate(body.contractEnd) ? body.contractEnd : (() => { throw bad('Ngày hết hợp đồng không hợp lệ.'); })()) : null;
-    if (grants.some((g: any) => g.role === 'contract_teacher') && !contractEnd) throw bad('Giáo viên hợp đồng cần ngày hết hợp đồng.');
+    if (grants.some((g: any) => g.role === 'contract_teacher') && !contractEnd) throw bad('Giáo viên thỉnh giảng cần ngày hết hợp đồng.');
     if (await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first()) throw bad('Email này đã có tài khoản.');
     // Mật khẩu tạm: người được cấp đổi ngay lần đầu đăng nhập.
     const tempPassword = randomToken(6);

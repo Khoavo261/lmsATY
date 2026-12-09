@@ -218,6 +218,8 @@ export function registerStaff(r: Router) {
   r.post('/api/staff-requests', async ({ env, me, body }) => {
     requireAny(me, R.staff);
     const kind = oneOf(body.kind, ['leave', 'missed_clock'] as const, 'loại đơn');
+    // Giáo viên năng khiếu chỉ điểm danh: không đăng ký nghỉ trên hệ thống.
+    if (kind === 'leave' && !hasRole(me, R.staff.filter((x) => x !== 'talent_teacher'))) throw forbidden('Giáo viên năng khiếu không đăng ký nghỉ trên hệ thống. Liên hệ nhà trường.');
     if (!isDate(body.date)) throw bad('Ngày không hợp lệ.');
     const reason = str(body.reason, 'lý do', { max: 500 });
     let dateTo: string | null = null, time: string | null = null, clockKind: string | null = null;

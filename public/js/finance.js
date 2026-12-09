@@ -133,7 +133,7 @@ export async function renderReports(page, _p, { setTitle }) {
   const month = q.get('month') ?? thisMonth();
   const tabs = [
     ['overview', 'Tổng quan', has(...R.orgView)],
-    ['attendance', 'Chuyên cần', has(...R.reports, 'teacher', 'contract_teacher')],
+    ['attendance', 'Chuyên cần', has(...R.reports, 'homeroom_teacher', 'teacher', 'contract_teacher', 'talent_teacher')],
     ['meals', 'Suất ăn', has(...R.kitchenView)],
     ['staff', 'Công và lương', has('hr', 'cfo', 'ceo')],
   ].filter((t) => t[2]);
@@ -151,7 +151,7 @@ export async function renderReports(page, _p, { setTitle }) {
       <div class="card"><div class="table-wrap"><table><thead><tr><th>Trường</th><th class="num">Học viên</th><th class="num">Chuyên cần</th><th class="num">Vắng KP</th><th class="num">Suất phát / chốt</th><th class="num">Công NS</th>${money1 ? '<th class="num">Thu</th><th class="num">Chi</th>' : ''}</tr></thead><tbody>
       ${d.schools.map((s) => `<tr><td>${esc(s.school)}<div class="muted small">${esc(s.branch)}</div></td><td class="num">${s.students}</td><td class="num">${s.attendance.rate == null ? '—' : s.attendance.rate + '%'}</td><td class="num">${s.attendance.absent}</td><td class="num">${s.meals.served} / ${s.meals.planned}</td><td class="num">${s.staffDays}</td>${money1 ? `<td class="num">${money(s.money?.income)}</td><td class="num">${money(s.money?.expense)}</td>` : ''}</tr>`).join('')}</tbody></table></div></div>`;
   } else if (tab === 'attendance') {
-    tools.innerHTML = schoolSelect([...R.orgView, 'teacher', 'contract_teacher'], 'schoolId', { all: true });
+    tools.innerHTML = schoolSelect([...R.orgView, 'homeroom_teacher', 'teacher', 'contract_teacher', 'talent_teacher'], 'schoolId', { all: true });
     const load = async () => {
       const sid = $('[name=schoolId]', tools).value;
       const path = `/api/reports/attendance?month=${month}${sid ? '&schoolId=' + sid : ''}`;

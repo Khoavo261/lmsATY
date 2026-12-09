@@ -2,7 +2,7 @@
 //
 // Cây quản lý ATY (theo plan):
 //   CEO ── CFO ── Nhân sự, Kế toán
-//    ├─ GĐ chi nhánh ── Phó GĐ ── Hiệu trưởng ── Phó HT ── Giáo viên ── GV hợp đồng
+//    ├─ GĐ chi nhánh ── Phó GĐ ── Hiệu trưởng ── Phó HT ── Giáo viên (chủ nhiệm, cơ hữu, thỉnh giảng, năng khiếu)
 //    │                                 ├─ Quản lý nội trú, Bếp            └─ Cố vấn
 //   Học viên, Phụ huynh: vai trò độc lập, không nằm trong cây quản lý.
 import { forbidden, vnDate, type Env } from './lib';
@@ -10,7 +10,7 @@ import { forbidden, vnDate, type Env } from './lib';
 export const ROLES = [
   'ceo', 'cfo', 'hr', 'accountant',
   'branch_director', 'vice_director',
-  'principal', 'vice_principal', 'boarding', 'kitchen', 'teacher', 'contract_teacher', 'advisor',
+  'principal', 'vice_principal', 'boarding', 'kitchen', 'homeroom_teacher', 'teacher', 'contract_teacher', 'talent_teacher', 'advisor',
   'parent', 'student',
 ] as const;
 export type Role = (typeof ROLES)[number];
@@ -19,7 +19,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   ceo: 'CEO', cfo: 'CFO', hr: 'Nhân sự', accountant: 'Kế toán',
   branch_director: 'GĐ chi nhánh', vice_director: 'Phó GĐ chi nhánh',
   principal: 'Hiệu trưởng', vice_principal: 'Phó hiệu trưởng', boarding: 'Quản lý nội trú', kitchen: 'Bếp',
-  teacher: 'Giáo viên', contract_teacher: 'Giáo viên hợp đồng', advisor: 'Cố vấn',
+  homeroom_teacher: 'Giáo viên chủ nhiệm', teacher: 'Giáo viên cơ hữu', contract_teacher: 'Giáo viên thỉnh giảng', talent_teacher: 'Giáo viên năng khiếu', advisor: 'Cố vấn',
   parent: 'Phụ huynh', student: 'Học viên',
 };
 
@@ -28,7 +28,7 @@ export const ROLE_SCOPE: Record<Role, readonly ('all' | 'branch' | 'school')[]> 
   ceo: ['all'], cfo: ['all'], hr: ['all', 'branch'], accountant: ['all', 'branch'],
   branch_director: ['branch'], vice_director: ['branch'],
   principal: ['school'], vice_principal: ['school'], boarding: ['school'], kitchen: ['school'],
-  teacher: ['school'], contract_teacher: ['school'], advisor: ['school'],
+  homeroom_teacher: ['school'], teacher: ['school'], contract_teacher: ['school'], talent_teacher: ['school'], advisor: ['school'],
   parent: ['school'], student: ['school'],
 };
 
@@ -36,11 +36,11 @@ export const ROLE_SCOPE: Record<Role, readonly ('all' | 'branch' | 'school')[]> 
 export const CAN_GRANT: Partial<Record<Role, readonly Role[]>> = {
   ceo: ROLES,
   cfo: ['accountant', 'hr'],
-  hr: ['principal', 'vice_principal', 'boarding', 'kitchen', 'teacher', 'contract_teacher', 'advisor'],
-  branch_director: ['vice_director', 'principal', 'vice_principal', 'boarding', 'kitchen', 'teacher', 'contract_teacher', 'advisor', 'parent', 'student'],
-  vice_director: ['principal', 'vice_principal', 'boarding', 'kitchen', 'teacher', 'contract_teacher', 'advisor', 'parent', 'student'],
-  principal: ['vice_principal', 'boarding', 'kitchen', 'teacher', 'contract_teacher', 'advisor', 'parent', 'student'],
-  vice_principal: ['boarding', 'kitchen', 'teacher', 'contract_teacher', 'advisor', 'parent', 'student'],
+  hr: ['principal', 'vice_principal', 'boarding', 'kitchen', 'homeroom_teacher', 'teacher', 'contract_teacher', 'talent_teacher', 'advisor'],
+  branch_director: ['vice_director', 'principal', 'vice_principal', 'boarding', 'kitchen', 'homeroom_teacher', 'teacher', 'contract_teacher', 'talent_teacher', 'advisor', 'parent', 'student'],
+  vice_director: ['principal', 'vice_principal', 'boarding', 'kitchen', 'homeroom_teacher', 'teacher', 'contract_teacher', 'talent_teacher', 'advisor', 'parent', 'student'],
+  principal: ['vice_principal', 'boarding', 'kitchen', 'homeroom_teacher', 'teacher', 'contract_teacher', 'talent_teacher', 'advisor', 'parent', 'student'],
+  vice_principal: ['boarding', 'kitchen', 'homeroom_teacher', 'teacher', 'contract_teacher', 'talent_teacher', 'advisor', 'parent', 'student'],
 };
 
 /** Nhóm vai trò theo việc. */
@@ -50,7 +50,9 @@ export const R = {
   orgView: ['ceo', 'cfo', 'branch_director', 'vice_director', 'principal', 'vice_principal'],
   schoolAdmin: ['ceo', 'branch_director', 'vice_director', 'principal', 'vice_principal'],
   attendanceApprove: ['principal', 'vice_principal'],
-  teaching: ['teacher', 'contract_teacher'],
+  teaching: ['homeroom_teacher', 'teacher', 'contract_teacher', 'talent_teacher'],
+  /** Giáo viên có đủ việc giảng dạy (chấm điểm, nhận xét, báo bài, thông báo phụ huynh…). Giáo viên năng khiếu chỉ điểm danh. */
+  teachingFull: ['homeroom_teacher', 'teacher', 'contract_teacher'],
   kitchen: ['kitchen', 'principal', 'vice_principal', 'ceo'],
   kitchenView: ['kitchen', 'boarding', 'principal', 'vice_principal', 'branch_director', 'vice_director', 'ceo', 'cfo', 'accountant'],
   boarding: ['boarding', 'principal', 'vice_principal'],
@@ -80,7 +82,7 @@ export interface Me {
   ip: string;
 }
 
-/** Vai trò còn hiệu lực: GV hợp đồng tự hết quyền khi qua ngày kết thúc hợp đồng. */
+/** Vai trò còn hiệu lực: GV thỉnh giảng tự hết quyền khi qua ngày kết thúc hợp đồng. */
 export function activeRoles(roles: RoleGrant[], contractEnd: string | null, today = vnDate()): RoleGrant[] {
   const expired = !!contractEnd && contractEnd < today;
   return roles.filter((g) => !(expired && g.role === 'contract_teacher'));
